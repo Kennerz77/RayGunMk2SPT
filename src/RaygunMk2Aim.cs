@@ -122,16 +122,36 @@ namespace RaygunMk2
                 Ammo stack = mag.Cartridges.Items.OfType<Ammo>().LastOrDefault();
                 if (stack == null)
                     return;
+                int before = mag.Count;
                 if (stack.StackObjectsCount > extra)
                     stack.StackObjectsCount -= extra;
                 else
                     mag.Cartridges.Remove(stack, false);
+                // In a zombies match they go back in the reserve: lost, they left it short of whole bursts (user, 2026-12-01)
+                BackToReserve(gun, before - mag.Count);
                 RaygunMk2Plugin.Log.LogInfo($"Mark II: {mag.Count + chambered + extra} rounds after a reload, trimmed to {most}");
             }
             catch (System.Exception e)
             {
                 RaygunMk2Plugin.Log.LogWarning($"Mark II round count check skipped: {e.Message}");
             }
+        }
+
+        private static System.Reflection.MethodInfo _return;
+        private static bool _looked;
+
+        // The zombies core's ZombiesApi.ReturnRounds, by name, so this mod needs no core (an older one hasn't got it)
+        private static void BackToReserve(Weapon gun, int rounds)
+        {
+            if (rounds <= 0)
+                return;
+            if (!_looked)
+            {
+                _looked = true;
+                System.Type api = AccessTools.TypeByName("KennerZombies.ZombiesApi");
+                _return = api != null ? AccessTools.Method(api, "ReturnRounds", new[] { typeof(Weapon), typeof(int) }) : null;
+            }
+            _return?.Invoke(null, new object[] { gun, rounds });
         }
 
         private static bool Reloading(Player.FirearmController fc)

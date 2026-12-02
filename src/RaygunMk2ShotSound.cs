@@ -41,11 +41,29 @@ namespace RaygunMk2
             AudioSource s = Voice();
             Camera cam = Camera.main;
             bool mine = cam != null && Vector3.Distance(cam.transform.position, at) < 2.5f;
-            s.transform.position = at;
-            s.spatialBlend = mine ? 0f : 1f;
-            s.rolloffMode = AudioRolloffMode.Logarithmic;
-            s.minDistance = 4f;
-            s.maxDistance = 150f;
+            if (mine)
+            {
+                // Yours "in your head": a 3D source on the camera, inside its full-volume distance, from every side. A plain
+                // 2D source came out near silent in a raid (fine in the hideout, where the volume was tuned): in a normal
+                // Customs raid only the impacts and reloads were heard (user, 2026-11-29)
+                s.transform.position = cam.transform.position;
+                s.spatialBlend = 1f;
+                s.rolloffMode = AudioRolloffMode.Linear;
+                s.minDistance = 100f;
+                s.maxDistance = 1000f;
+                s.spread = 180f;
+                s.dopplerLevel = 0f;
+            }
+            else
+            {
+                s.transform.position = at;
+                s.spatialBlend = 1f;
+                s.rolloffMode = AudioRolloffMode.Logarithmic;
+                s.minDistance = 4f;
+                s.maxDistance = 150f;
+                s.spread = 0f;
+                s.dopplerLevel = 1f;
+            }
             s.volume = RaygunMk2Settings.ShotVolume.Value;
             s.pitch = Random.Range(0.98f, 1.02f);
             s.clip = clip;

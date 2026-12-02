@@ -2,7 +2,7 @@
 
 The **Ray Gun Mark II** from classic zombies, in SPT. The HD model with its own first-person animations and sounds, firing three-round bursts of green energy bolts from a battery clip, with a chalk wall buy in your hideout to get it. Pack-a-Punch it into **Porter's Mark II Ray Gun**.
 
-Version 1.0.0, for **SPT 4.1.6**. Made by **Kenner**.
+Version 1.0.1, for **SPT 4.1.6**. Made by **Kenner**.
 
 **Dr K's SPZombies:** with Kenner's zombies mode installed, the Mark II is one of the wonder weapons the host can pick for the mystery box. On its own it works in normal play exactly as described here.
 
@@ -83,4 +83,5 @@ Delete `BepInEx\plugins\RaygunMk2\` and `SPT_Runtime\user\mods\RaygunMk2\`. The 
 
 ## Changelog
 
+- **1.0.1:** the lightning stays on the gun as it moves; its sounds are no longer near silent in normal raids; a reload with a round still chambered keeps the extra round in Dr K's SPZombies; the wall buy prompt aims right with render scaling; it shows properly in SPZombies' menus.
 - **1.0.0:** first release.

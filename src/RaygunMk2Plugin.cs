@@ -8,7 +8,7 @@ namespace RaygunMk2
     /// Client side of the Ray Gun Mark II. Pack-a-Punch support is optional (soft dependency): nothing here touches
     /// PaP unless it's installed.
     /// </summary>
-    [BepInPlugin(PluginGuid, "Kenner-RaygunMk2", "1.0.0")] // Forge rule: "Username-ModName"
+    [BepInPlugin(PluginGuid, "Kenner-RaygunMk2", "1.0.1")] // Forge rule: "Username-ModName"
     [BepInDependency("com.kennerz.paphideoutmodule", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(RaygunMk2Draw.HideoutUncensoredGuid, "1.3.0")] // hard: the wall buy hands you the gun through it
     public class RaygunMk2Plugin : BaseUnityPlugin

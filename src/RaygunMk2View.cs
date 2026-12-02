@@ -301,9 +301,36 @@ namespace RaygunMk2
             Refresh();
         }
 
+
+        // ---------- A preview (another mod's: SPZombies' weapon mastery viewer, user 2026-11-26) ----------
+        // A copy of the model with no game parts on it: the item and its look are given, not read from the game
+
+        internal Weapon PreviewWeapon;
+        internal bool PreviewUpgraded;
+
+        /// <summary>
+        /// Puts this gun's view on a display copy of its model (no WeaponPrefab, nothing in anyone's hands), showing
+        /// <paramref name="item"/> as plain or Pack-a-Punched: its glow and idle effects, full of charge.
+        /// </summary>
+        public static void Preview(GameObject model, Item item, bool upgraded)
+        {
+            if (model == null)
+                return;
+            Animator animator = model.GetComponentInChildren<Animator>(true);
+            GameObject host = animator != null ? animator.gameObject : model;
+            RaygunMk2View view = host.GetComponent<RaygunMk2View>() ?? host.AddComponent<RaygunMk2View>();
+            view.PreviewWeapon = item as Weapon;
+            view.PreviewUpgraded = upgraded;
+            view.Refresh();
+        }
+
+        private bool Infused(Weapon w) => PreviewWeapon != null ? PreviewUpgraded : RaygunMk2PaP.IsInfused(w);
+
         /// <summary>The gun this model shows: the container's weapon data, else the local player's held Mark II.</summary>
         public Weapon ShownWeapon()
         {
+            if (PreviewWeapon != null)
+                return PreviewWeapon;
             Weapon w = Prefab != null ? WeaponData(Prefab) : null;
             if (w != null && RaygunMk2Ids.Is(w))
                 return w;
@@ -355,7 +382,7 @@ namespace RaygunMk2
             if (Time.unscaledTime < _nextCheck)
                 return;
             _nextCheck = Time.unscaledTime + 0.5f;
-            bool infused = RaygunMk2PaP.IsInfused(ShownWeapon());
+            bool infused = Infused(ShownWeapon());
             if (_shownInfused != infused)
                 Refresh();
         }
@@ -364,7 +391,7 @@ namespace RaygunMk2
         public void Refresh()
         {
             Weapon weapon = ShownWeapon();
-            bool infused = RaygunMk2PaP.IsInfused(weapon);
+            bool infused = Infused(weapon);
             _shownInfused = infused;
             if (_sounds != null && _papBody != null)
             {

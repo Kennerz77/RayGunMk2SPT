@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Linq;
 using EFT;
 using UnityEngine;
@@ -9,8 +8,9 @@ namespace RaygunMk2
     /// The original's green lightning at the back of the gun on each of your shots (user, 2026-11-16, drawn on a
     /// screenshot): a jagged arc jumping between the two low side rods behind the sight, a couple of branches off it,
     /// and short sparks off the tips of the two tall posts, all re-jagged every few hundredths of a second for a moment
-    /// (red on a Pack-a-Punched gun). Placed through the gun root's own transform each frame, in world space, so they
-    /// sit on the gun aimed in or not and ride it through its kick. Your own gun only.
+    /// (red on a Pack-a-Punched gun). Their shape is kept in the model's own space and placed through the gun root's
+    /// transform late in every frame, once the gun has moved (Rider), so they stay on it through its sway and kick.
+    /// Your own gun only.
     /// </summary>
     internal static class RaygunMk2Arcs
     {
@@ -56,8 +56,7 @@ namespace RaygunMk2
             return fin + (forward * d.x + left * d.y + up * d.z) * perUnit;
         }
 
-        /// <summary>World metres per model unit along the gun, for how far the arcs stray.</summary>
-        private static float MetresPerUnit => Vector3.Distance(World(Vector3.zero), World(Vector3.right));
+        private static bool Placed => _frameOk ? _gun != null : _fin != null && _flash != null && _flap != null;
 
         private static bool upgradedCore;
 
@@ -80,7 +79,7 @@ namespace RaygunMk2
                 // flooded the view white: user, 2026-11-16)
                 // Twice the top sparks' thickness and a little longer: it sits against the dark body, where the thin one
                 // could only just be made out (user, 2026-11-16)
-                Arc(low, layer, () => (World(CrossLeft), World(CrossRight)), 12, 0.05f, 5.5f, Life * 1.4f, lit: true, hot: true);
+                Arc(low, layer, () => (CrossLeft, CrossRight), 12, 0.05f, 5.5f, Life * 1.4f, lit: true, hot: true);
                 // Branches off it, up or down from somewhere along it
                 for (int i = 0; i < 3; i++)
                 {
@@ -89,7 +88,7 @@ namespace RaygunMk2
                     Arc(low, layer, () =>
                     {
                         Vector3 from = Vector3.Lerp(CrossLeft, CrossRight, along);
-                        return (World(from), World(from + off));
+                        return (from, from + off);
                     }, 6, 0.04f, 3f, Life * Random.Range(0.8f, 1.2f), hot: true);
                 }
                 // Little sparks curling off the posts' tips, outwards (two on each)
@@ -97,7 +96,7 @@ namespace RaygunMk2
                 {
                     Vector3 p = post;
                     float outward = Mathf.Sign(p.y);
-                    Arc(prefab, layer, () => (World(p), World(p + new Vector3(Random.Range(-0.6f, 0.6f), outward * Random.Range(0.4f, 1.4f), Random.Range(-0.6f, 1f)))),
+                    Arc(prefab, layer, () => (p, p + new Vector3(Random.Range(-0.6f, 0.6f), outward * Random.Range(0.4f, 1.4f), Random.Range(-0.6f, 1f))),
                         5, 0.03f, 1.4f, Life * Random.Range(0.5f, 0.8f));
                 }
             }
@@ -141,7 +140,7 @@ namespace RaygunMk2
             return _frameOk || (_fin != null && _flash != null && _flap != null);
         }
 
-        /// <summary>One arc, its two ends worked out afresh each time it's re-jagged (stray in model units).</summary>
+        /// <summary>One arc, its two ends (model space) worked out afresh each time it's re-jagged.</summary>
         private static void Arc(GameObject prefab, int layer, System.Func<(Vector3 a, Vector3 b)> ends, int points, float strayCm, float width, float life,
             bool lit = false, bool hot = false)
         {
@@ -177,39 +176,68 @@ namespace RaygunMk2
                 }
             }
             arc.SetActive(true);
-            RaygunMk2Plugin.Runner.StartCoroutine(Crackle(arc, line, ends, strayCm, life));
+            arc.AddComponent<Rider>().Begin(line, ends, strayCm * 10f, life);
         }
 
-        private static IEnumerator Crackle(GameObject arc, LineRenderer line, System.Func<(Vector3 a, Vector3 b)> ends, float strayCm, float life)
+        /// <summary>
+        /// Keeps an arc on the gun: re-jagged every few hundredths of a second in the model's own space, and put where the
+        /// gun is late in every frame. It was placed only when re-jagged, and before the gun's sway, so in between it
+        /// stayed behind in the world (user, 2026-12-01: "lag behind rather than staying on the model").
+        /// </summary>
+        [DefaultExecutionOrder(32010)]
+        private sealed class Rider : MonoBehaviour
         {
-            float end = Time.time + life;
-            while (arc != null && Time.time < end && (_gun != null || _fin != null))
+            private LineRenderer _line;
+            private Light _light;
+            private System.Func<(Vector3 a, Vector3 b)> _ends;
+            private Vector3[] _points;
+            private Vector3 _middle;
+            private float _stray, _until, _next;
+
+            /// <param name="stray">How far the middle strays, in model units.</param>
+            public void Begin(LineRenderer line, System.Func<(Vector3 a, Vector3 b)> ends, float stray, float life)
             {
-                if (line != null)
-                {
-                    var (a, b) = ends();
-                    Shape(line, a, b, strayCm * 10f * MetresPerUnit);
-                    Light light = arc.GetComponentInChildren<Light>();
-                    if (light != null)
-                        light.transform.position = (a + b) * 0.5f;
-                }
-                yield return new WaitForSeconds(Reshape);
+                _line = line;
+                _light = GetComponentInChildren<Light>();
+                _ends = ends;
+                _stray = stray;
+                _until = Time.time + life;
+                _points = new Vector3[line != null ? line.positionCount : 0];
+                Place();
             }
-            if (arc != null)
-                Object.Destroy(arc);
-        }
 
-        /// <summary>A fresh jagged path between two points in the world (widest in the middle).</summary>
-        private static void Shape(LineRenderer line, Vector3 a, Vector3 b, float stray)
-        {
-            int n = line.positionCount;
-            for (int i = 0; i < n; i++)
+            private void LateUpdate() => Place();
+
+            private void Place()
             {
-                float t = i / (float)(n - 1);
-                Vector3 p = Vector3.Lerp(a, b, t);
-                if (i > 0 && i < n - 1)
-                    p += Random.insideUnitSphere * stray * Mathf.Sin(t * Mathf.PI);
-                line.SetPosition(i, p);
+                if (Time.time >= _until || !Placed)
+                {
+                    Destroy(gameObject);
+                    return;
+                }
+                if (Time.time >= _next)
+                {
+                    _next = Time.time + Reshape;
+                    Shape();
+                }
+                for (int i = 0; i < _points.Length; i++)
+                    _line.SetPosition(i, World(_points[i]));
+                if (_light != null)
+                    _light.transform.position = World(_middle);
+            }
+
+            /// <summary>A fresh jagged path between its ends (widest in the middle).</summary>
+            private void Shape()
+            {
+                var (a, b) = _ends();
+                _middle = (a + b) * 0.5f;
+                for (int i = 0; i < _points.Length; i++)
+                {
+                    float t = i / (float)(_points.Length - 1);
+                    _points[i] = Vector3.Lerp(a, b, t);
+                    if (i > 0 && i < _points.Length - 1)
+                        _points[i] += Random.insideUnitSphere * _stray * Mathf.Sin(t * Mathf.PI);
+                }
             }
         }
     }
